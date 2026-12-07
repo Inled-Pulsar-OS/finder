@@ -1438,12 +1438,94 @@ static void end_location_change (NautilusWindowSlot *self);
 static void got_file_info_for_view_selection_callback (NautilusFile *file,
                                                        gpointer      callback_data);
 
+static gboolean
+is_applications_location (GFile *location)
+{
+    if (location == NULL)
+    {
+        return FALSE;
+    }
+
+    g_autofree char *path = g_file_get_path (location);
+    if (path == NULL)
+    {
+        return FALSE;
+    }
+
+    /* Strip trailing slashes */
+    gsize len = strlen (path);
+    while (len > 1 && path[len - 1] == '/')
+    {
+        path[len - 1] = '\0';
+        len--;
+    }
+
+    /* 1. Root /Applications */
+    if (g_strcmp0 (path, "/Applications") == 0)
+    {
+        return TRUE;
+    }
+
+    /* 2. Literal /home/$USER/Applications from old bookmarks or variables */
+    if (g_strcmp0 (path, "/home/$USER/Applications") == 0)
+    {
+        return TRUE;
+    }
+
+    /* 3. ~/Applications for current user */
+    const char *home = g_get_home_dir ();
+    if (home != NULL)
+    {
+        g_autofree char *clean_home = g_strdup (home);
+        gsize hlen = strlen (clean_home);
+        while (hlen > 1 && clean_home[hlen - 1] == '/')
+        {
+            clean_home[hlen - 1] = '\0';
+            hlen--;
+        }
+
+        g_autofree char *user_apps = g_build_filename (clean_home, "Applications", NULL);
+        if (g_strcmp0 (path, user_apps) == 0)
+        {
+            return TRUE;
+        }
+    }
+
+    /* 4. Any /home/<username>/Applications */
+    if (g_str_has_prefix (path, "/home/"))
+    {
+        const char *sub = path + strlen ("/home/");
+        const char *slash = strchr (sub, '/');
+        if (slash != NULL && g_strcmp0 (slash + 1, "Applications") == 0)
+        {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
 void
 nautilus_window_slot_open_location_full (NautilusWindowSlot *self,
                                          GFile              *location,
                                          NautilusOpenFlags   flags,
                                          GList              *new_selection)
 {
+    if (is_applications_location (location))
+    {
+        g_spawn_command_line_async ("/usr/bin/pulsar-apps-viewer", NULL);
+        GFile *old_loc = nautilus_window_slot_get_location (self);
+        if (old_loc == NULL)
+        {
+            GtkRoot *window = gtk_widget_get_root (GTK_WIDGET (self));
+            if (window != NULL && GTK_IS_WINDOW (window))
+            {
+                gtk_window_destroy (GTK_WINDOW (window));
+            }
+        }
+        return;
+    }
+
     GFile *old_location = nautilus_window_slot_get_location (self);
 
     nautilus_window_slot_set_search_global (self, FALSE);

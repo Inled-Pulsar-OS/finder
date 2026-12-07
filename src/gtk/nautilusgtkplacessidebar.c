@@ -738,6 +738,20 @@ update_places (NautilusGtkPlacesSidebar *sidebar)
   g_object_unref (start_icon);
   g_free (home_uri);
 
+  /* Applications folder */
+  {
+    g_autofree char *apps_path = g_build_filename (g_get_home_dir (), "Applications", NULL);
+    g_mkdir_with_parents (apps_path, 0755);
+    g_autofree char *apps_uri = g_filename_to_uri (apps_path, NULL, NULL);
+    start_icon = g_themed_icon_new_with_default_fallbacks ("folder-mac");
+    add_place (sidebar, NAUTILUS_GTK_PLACES_BUILT_IN,
+               NAUTILUS_GTK_PLACES_SECTION_DEFAULT_LOCATIONS,
+               _("Applications"), start_icon, NULL, apps_uri,
+               NULL, NULL, NULL, NULL, 0,
+               _("Open Applications"));
+    g_object_unref (start_icon);
+  }
+
   start_icon = g_themed_icon_new_with_default_fallbacks ("starred-symbolic");
   add_place (sidebar, NAUTILUS_GTK_PLACES_BUILT_IN,
              NAUTILUS_GTK_PLACES_SECTION_DEFAULT_LOCATIONS,
@@ -1999,6 +2013,49 @@ open_uri (NautilusGtkPlacesSidebar   *sidebar,
   g_object_unref (location);
 }
 
+static gboolean
+is_applications_path (const char *raw_path)
+{
+  if (raw_path == NULL)
+    return FALSE;
+
+  g_autofree char *path = g_strdup (raw_path);
+  gsize len = strlen (path);
+  while (len > 1 && path[len - 1] == '/')
+    {
+      path[len - 1] = '\0';
+      len--;
+    }
+
+  if (g_strcmp0 (path, "/Applications") == 0 || g_strcmp0 (path, "/home/$USER/Applications") == 0)
+    return TRUE;
+
+  const char *home = g_get_home_dir ();
+  if (home != NULL)
+    {
+      g_autofree char *clean_home = g_strdup (home);
+      gsize hlen = strlen (clean_home);
+      while (hlen > 1 && clean_home[hlen - 1] == '/')
+        {
+          clean_home[hlen - 1] = '\0';
+          hlen--;
+        }
+      g_autofree char *user_apps = g_build_filename (clean_home, "Applications", NULL);
+      if (g_strcmp0 (path, user_apps) == 0)
+        return TRUE;
+    }
+
+  if (g_str_has_prefix (path, "/home/"))
+    {
+      const char *sub = path + strlen ("/home/");
+      const char *slash = strchr (sub, '/');
+      if (slash != NULL && g_strcmp0 (slash + 1, "Applications") == 0)
+        return TRUE;
+    }
+
+  return FALSE;
+}
+
 static void
 open_row (NautilusGtkSidebarRow      *row,
           NautilusOpenFlags  open_flags)
@@ -2050,6 +2107,19 @@ open_row (NautilusGtkSidebarRow      *row,
 
   if (uri != NULL)
     {
+      g_autofree char *path = g_filename_from_uri (uri, NULL, NULL);
+      if (path != NULL && is_applications_path (path))
+        {
+          g_spawn_command_line_async ("/usr/bin/pulsar-apps-viewer", NULL);
+          g_object_unref (sidebar);
+          if (drive)
+            g_object_unref (drive);
+          if (volume)
+            g_object_unref (volume);
+          g_free (uri);
+          return;
+        }
+
       open_uri (sidebar, uri, open_flags);
     }
   else if (volume != NULL)
@@ -3289,7 +3359,7 @@ on_row_activated (GtkListBox    *list_box,
   if (NAUTILUS_GTK_PLACES_SIDEBAR (user_data)->dragging_over)
     return;
 
-  selected_row = NAUTILUS_GTK_SIDEBAR_ROW (gtk_list_box_get_selected_row (list_box));
+  selected_row = NAUTILUS_GTK_SIDEBAR_ROW (row != NULL ? row : gtk_list_box_get_selected_row (list_box));
   open_row (selected_row, 0);
 }
 

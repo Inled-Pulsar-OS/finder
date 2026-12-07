@@ -776,6 +776,19 @@ get_activation_action (NautilusFile *file)
     g_autoptr (GAppInfo) app_info = NULL;
     const gchar *app_id;
 
+    const char *fname = nautilus_file_get_name (file);
+    if (fname != NULL)
+    {
+        if (g_str_has_suffix (fname, ".dmg"))
+        {
+            return ACTIVATION_ACTION_OPEN_IN_APPLICATION;
+        }
+        else if (g_str_has_suffix (fname, ".app"))
+        {
+            return ACTIVATION_ACTION_LAUNCH;
+        }
+    }
+
     app_info = nautilus_mime_get_default_application_for_file (file);
     if (app_info != NULL)
     {
@@ -1703,6 +1716,14 @@ activate_files_internal (ActivateParameters *parameters)
 
         uri = nautilus_file_get_activation_uri (file);
         executable_path = g_filename_from_uri (uri, NULL, NULL);
+
+        if (executable_path != NULL && g_str_has_suffix (executable_path, ".app"))
+        {
+            g_autofree char *cmd = g_strdup_printf ("/usr/bin/pulsar-appexec \"%s\"", executable_path);
+            g_spawn_command_line_async (cmd, NULL);
+            continue;
+        }
+
         quoted_path = g_shell_quote (executable_path);
 
         g_debug ("Launching file path %s", quoted_path);
@@ -1720,6 +1741,14 @@ activate_files_internal (ActivateParameters *parameters)
 
         uri = nautilus_file_get_activation_uri (file);
         executable_path = g_filename_from_uri (uri, NULL, NULL);
+
+        if (executable_path != NULL && g_str_has_suffix (executable_path, ".app"))
+        {
+            g_autofree char *cmd = g_strdup_printf ("/usr/bin/pulsar-appexec \"%s\"", executable_path);
+            g_spawn_command_line_async (cmd, NULL);
+            continue;
+        }
+
         quoted_path = g_shell_quote (executable_path);
 
         g_debug ("Launching in terminal file quoted path %s", quoted_path);
