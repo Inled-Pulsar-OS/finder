@@ -148,6 +148,8 @@ fi
 # 3. Strip dev-only files owned by stock -dev packages we don't replace
 # ==============================================================================
 rm -rf "$STAGE_DIR/usr/include"
+# org.freedesktop.FileManager1 is served by Finder (finder package), not by Nautilus
+rm -f "$STAGE_DIR/usr/share/dbus-1/services/org.freedesktop.FileManager1.service"
 find "$STAGE_DIR" -name "*.pc" -delete 2>/dev/null || true
 find "$STAGE_DIR" -name "*.vapi" -delete 2>/dev/null || true
 find "$STAGE_DIR" -name "Nautilus-4.gir" -delete 2>/dev/null || true
